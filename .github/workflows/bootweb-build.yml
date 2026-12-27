@@ -1,0 +1,48 @@
+name: Build BootWeb Windows flasher
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout BootWeb
+        uses: actions/checkout@v4
+        with:
+          repository: lu-1991/BootWeb
+          ref: main
+
+      - name: Install toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential python3 \
+            binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu \
+            binutils-mingw-w64-x86-64 gcc-mingw-w64-x86-64
+
+      - name: Build dist
+        run: make clean && make dist
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BootWeb-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: bootweb-tool-${{ github.run_number }}
+          name: BootWeb Windows 一键刷机工具（G7611V2 适用）
+          files: |
+            dist/BootWeb-Windows刷机工具.zip
+            dist/bootweb-133.uImage
