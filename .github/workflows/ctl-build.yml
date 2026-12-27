@@ -1,0 +1,58 @@
+name: Build patched zx_bootweb_ctl for ZWRT initramfs
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout BootWeb
+        uses: actions/checkout@v4
+        with:
+          repository: lu-1991/BootWeb
+          ref: main
+
+      - name: Install aarch64 cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential gcc-aarch64-linux-gnu
+
+      - name: Patch partition detection for ZWRT 8-partition layout
+        run: |
+          python3 - <<'PY'
+          p = "bootweb/ctl/zx_bootweb_ctl.c"
+          s = open(p).read()
+          old = '''\tif (find_mtd_info("kernel2", &m8, &s8) != 0) {
+\t\tfprintf(stderr, "Error: 'kernel2' partition not found\\n");
+\t\treturn -1;
+\t}'''
+          new = '''\tif (find_mtd_info("kernel2", &m8, &s8) != 0 &&
+\t    find_mtd_info("ubi", &m8, &s8) != 0) {
+\t\tfprintf(stderr, "Error: 'kernel2' or 'ubi' partition not found\\n");
+\t\treturn -1;
+\t}'''
+          assert old in s, "patch anchor not found"
+          open(p, "w").write(s.replace(old, new, 1))
+          print("PATCH OK")
+          PY
+
+      - name: Compile static aarch64 binary
+        run: |
+          aarch64-linux-gnu-gcc -Os -s -static -Wall -Wextra -Werror \
+            bootweb/ctl/zx_bootweb_ctl.c -o zx_bootweb_ctl
+          file zx_bootweb_ctl
+          ls -lh zx_bootweb_ctl
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: bootweb-ctl-patched-${{ github.run_number }}
+          name: patched zx_bootweb_ctl (ZWRT initramfs compatible)
+          files: zx_bootweb_ctl
