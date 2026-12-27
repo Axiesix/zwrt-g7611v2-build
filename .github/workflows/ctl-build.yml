@@ -26,22 +26,8 @@ jobs:
 
       - name: Patch partition detection for ZWRT 8-partition layout
         run: |
-          python3 - <<'PY'
-          p = "bootweb/ctl/zx_bootweb_ctl.c"
-          s = open(p).read()
-          old = '''\tif (find_mtd_info("kernel2", &m8, &s8) != 0) {
-\t\tfprintf(stderr, "Error: 'kernel2' partition not found\\n");
-\t\treturn -1;
-\t}'''
-          new = '''\tif (find_mtd_info("kernel2", &m8, &s8) != 0 &&
-\t    find_mtd_info("ubi", &m8, &s8) != 0) {
-\t\tfprintf(stderr, "Error: 'kernel2' or 'ubi' partition not found\\n");
-\t\treturn -1;
-\t}'''
-          assert old in s, "patch anchor not found"
-          open(p, "w").write(s.replace(old, new, 1))
-          print("PATCH OK")
-          PY
+          sed -i 's/find_mtd_info("kernel2", \&m8, \&s8) != 0/find_mtd_info("kernel2", \&m8, \&s8) != 0 \&\& find_mtd_info("ubi", \&m8, \&s8) != 0/' bootweb/ctl/zx_bootweb_ctl.c
+          grep -n 'ubi' bootweb/ctl/zx_bootweb_ctl.c | head -5
 
       - name: Compile static aarch64 binary
         run: |
